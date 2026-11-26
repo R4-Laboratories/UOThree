@@ -20,7 +20,8 @@ The three honesty levels (R2):
 
 | ID | Level | Statement | Evidence |
 | --- | --- | --- | --- |
-| `APP-01` | `build` | The app answers every request with the request itself | `App.answers_with_the_request` |
+| `UT-01` | `build` | The app answers a Three.js object type ObjectLoader reads with its kind | `App.routes_known` |
+| `UT-02` | `build` | The app refuses a type ObjectLoader does not read | `App.refuses_unknown`, `App.one_verdict`, refuses with `refused three.unknown-type` |
 
 ## scene
 

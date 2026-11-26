@@ -8,8 +8,10 @@ import { kappa } from 'prism-code';
 
 export const FORMAT = 'uothree/scene/2';
 
-/** The object types ObjectLoader.parseObject reads (three r187, src/loaders/ObjectLoader.js). kind = index + 1. */
-export const KINDS = ['Object3D', 'Scene', 'PerspectiveCamera', 'OrthographicCamera', 'AmbientLight', 'DirectionalLight', 'PointLight', 'RectAreaLight', 'SpotLight', 'HemisphereLight', 'LightProbe', 'SkinnedMesh', 'Mesh', 'InstancedMesh', 'BatchedMesh', 'LOD', 'Line', 'LineLoop', 'LineSegments', 'PointCloud', 'Points', 'Sprite', 'Group', 'Bone'];
+import { KINDS } from './kinds.mjs';
+
+/** The object types a scene knows, as the app's model lists them. kind = index + 1. */
+export { KINDS };
 
 export const TAG = { null: 0, false: 1, true: 2, number: 3, string: 4, array: 5, object: 6, numbers: 7, ref: 8, asset: 9 };
 

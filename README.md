@@ -42,6 +42,40 @@ npx prism-code lock && npx prism-code build && npx prism-code verify
 | Number rules | Functions over `number` | Definitions over an exact IEEE 754 model | The same; the model agrees with the machine on 520,000 tested cases |
 | Everything else | Shaders, objects, loops, callbacks, trigonometry | Nothing | Listed in `frontier.toml` with a reason |
 
+## The app itself
+
+The Prism app is UOThree's routing table, written in LexLean
+(`app/src/App.lex.tex`). Asked a Three.js object type, the built holo
+answers the kind that type has in a scene model, or refuses it:
+
+```sh
+npx prism-code run app/.prism/build/uothree.holo --input Mesh            # kind 13
+npx prism-code run app/.prism/build/uothree.holo --input MyCustomObject  # refused three.unknown-type
+```
+
+The translator reads its type table out of that same model
+(`tool/src/kinds.mjs`), so the table is written once.
+
+## Compared with UORust
+
+| | UORust | UOThree |
+| --- | --- | --- |
+| Source read | A Rust workspace | A Three.js scene, and a JavaScript rules file |
+| Contract | Route, admit, or refuse | The same |
+| Routing table | A LexLean model the app answers from | The same, for object types |
+| What does not lift | `frontier.toml`, with reasons | The same |
+| Drift check | `uorust check`, byte for byte | `check` and `check-rules`, byte for byte |
+| Tests to theorems | Test assertions become `decide` theorems | `console.assert` becomes a `decide` theorem |
+| Translator | Rust, trusted, cross-tested | JavaScript, trusted, cross-tested |
+| Reverse direction | Function export only | Whole scene and whole rules file, exact |
+| Facets | Architecture, design, features, behaviour, security, quality, release | Scene and behaviour only |
+| Translator in LexLean | Partly: 167 functions certified | Not yet: only the float model and the routing table |
+
+Three things UORust has that UOThree does not: the other facets, a
+self-model of the translator, and routes for more than object types.
+Matching a type name to its kind is tested by replayed vectors, not proved:
+Prism's in-process prover does not cover comparing bytes yet.
+
 ## Where things are
 
 - [tool/README.md](tool/README.md): the commands, the laws and how each is
@@ -57,7 +91,7 @@ npx prism-code lock && npx prism-code build && npx prism-code verify
 
 ```sh
 cd tool && npm test          # 36 tests
-npx prism-code verify        # 29 theorems, Lean's kernel
+npx prism-code verify        # 31 theorems, Lean's kernel; 5 vectors replayed
 ```
 
 ## License

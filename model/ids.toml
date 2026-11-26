@@ -33,11 +33,20 @@
 spec = "template/2"
 
 [[id]]
-id = "APP-01"
+id = "UT-01"
 level = "build"
 suite = "app"
-statement = "The app answers every request with the request itself"
-theorems = ["App.answers_with_the_request"]
+statement = "The app answers a Three.js object type ObjectLoader reads with its kind"
+theorems = ["App.routes_known"]
+
+[[id]]
+id = "UT-02"
+level = "build"
+suite = "app"
+statement = "The app refuses a type ObjectLoader does not read"
+theorems = ["App.refuses_unknown", "App.one_verdict"]
+failure = "refused three.unknown-type"
+negative = "UT-02"
 
 
 

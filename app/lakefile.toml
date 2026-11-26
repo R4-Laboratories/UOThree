@@ -1,0 +1,6 @@
+name = "PrismUothree"
+version = "0.1.0"
+defaultTargets = ["PrismUothree"]
+
+[[lean_lib]]
+name = "PrismUothree"

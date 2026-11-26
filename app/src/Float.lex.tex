@@ -1,0 +1,404 @@
+\begin{lexlean}{Float}
+\useglossary{lexlean.std.bool@1.2.0}
+\useglossary{lexlean.std.nat@1.2.0}
+\useglossary{prism.arch@1.0.0}
+\title{Bounded byte buffer}
+\begin{semanticmodule}
+definition{
+  name: power,
+  parameters: [fuel : Nat, exponent : Nat],
+  result: Nat,
+  body: (match fuel | Nat.zero => 1 | Nat.succ rest => (if (exponent =? 0) then 1 else (let half : Nat := (power rest (prim quotient exponent 2 0 : Nat)); (let square : Nat := (prim multiply half half : Nat); (if ((prim remainder exponent 2 0 : Nat) =? 1) then (prim multiply square 2 : Nat) else square))))),
+  recursive_argument: fuel
+}
+
+definition{
+  name: two,
+  parameters: [exponent : Nat],
+  result: Nat,
+  body: (power 13 exponent)
+}
+
+definition{
+  name: lengthStep,
+  parameters: [fuel : Nat, value : Nat, step : Nat],
+  result: Nat,
+  body: (match fuel | Nat.zero => (if (value =? 0) then 0 else 1) | Nat.succ rest => (let block : Nat := (two step); (if (block <=? value) then (step + (lengthStep rest (prim quotient value block 0 : Nat) (prim quotient step 2 0 : Nat))) else (lengthStep rest value (prim quotient step 2 0 : Nat))))),
+  recursive_argument: fuel
+}
+
+definition{
+  name: bitLength,
+  parameters: [value : Nat],
+  result: Nat,
+  body: (lengthStep 13 value 4096)
+}
+
+definition{
+  name: nan,
+  parameters: [],
+  result: Nat,
+  body: 9221120237041090560
+}
+
+definition{
+  name: infinity,
+  parameters: [],
+  result: Nat,
+  body: 9218868437227405312
+}
+
+definition{
+  name: signOf,
+  parameters: [bits : Nat],
+  result: Nat,
+  body: (prim quotient bits 9223372036854775808 0 : Nat)
+}
+
+definition{
+  name: exponentOf,
+  parameters: [bits : Nat],
+  result: Nat,
+  body: (prim remainder (prim quotient bits 4503599627370496 0 : Nat) 2048 0 : Nat)
+}
+
+definition{
+  name: fractionOf,
+  parameters: [bits : Nat],
+  result: Nat,
+  body: (prim remainder bits 4503599627370496 0 : Nat)
+}
+
+definition{
+  name: isNan,
+  parameters: [bits : Nat],
+  result: Bool,
+  body: (((exponentOf bits) =? 2047) && (not ((fractionOf bits) =? 0)))
+}
+
+definition{
+  name: isInfinite,
+  parameters: [bits : Nat],
+  result: Bool,
+  body: (((exponentOf bits) =? 2047) && ((fractionOf bits) =? 0))
+}
+
+definition{
+  name: withSign,
+  parameters: [sign : Nat, magnitude : Nat],
+  result: Nat,
+  body: ((prim multiply sign 9223372036854775808 : Nat) + magnitude)
+}
+
+definition{
+  name: unitsOf,
+  parameters: [bits : Nat],
+  result: Nat,
+  body: (let exponent : Nat := (exponentOf bits); (if (exponent =? 0) then (fractionOf bits) else (prim multiply ((fractionOf bits) + 4503599627370496) (two (prim subtract exponent 1 : Nat)) : Nat)))
+}
+
+definition{
+  name: roundHalfEven,
+  parameters: [value : Nat, drop : Nat],
+  result: Nat,
+  body: (if (drop =? 0) then value else (let block : Nat := (two drop); (let whole : Nat := (prim quotient value block 0 : Nat); (let left : Nat := (prim remainder value block 0 : Nat); (let half : Nat := (two (prim subtract drop 1 : Nat)); (if (half <? left) then (whole + 1) else (if (left =? half) then (whole + (prim remainder whole 2 0 : Nat)) else whole)))))))
+}
+
+definition{
+  name: encode,
+  parameters: [sign : Nat, value : Nat, scale : Nat],
+  result: Nat,
+  body: (let length : Nat := (bitLength value); (let drop : Nat := (if ((scale + 53) <? length) then (prim subtract length 53 : Nat) else scale); (let rounded : Nat := (roundHalfEven value drop); (let carried : Bool := (rounded =? 9007199254740992); (let kept : Nat := (if carried then 4503599627370496 else rounded); (let dropped : Nat := (if carried then (drop + 1) else drop); (let biased : Nat := ((prim subtract dropped scale : Nat) + 1); (let magnitude : Nat := (if (kept <? 4503599627370496) then kept else (if (2047 <=? biased) then (infinity) else ((prim multiply biased 4503599627370496 : Nat) + (prim subtract kept 4503599627370496 : Nat)))); (withSign sign magnitude)))))))))
+}
+
+definition{
+  name: bitsNeg,
+  parameters: [a : Nat],
+  result: Nat,
+  body: (if (isNan a) then (nan) else (if (9223372036854775808 <=? a) then (prim subtract a 9223372036854775808 : Nat) else (a + 9223372036854775808)))
+}
+
+definition{
+  name: bitsAbs,
+  parameters: [a : Nat],
+  result: Nat,
+  body: (if (isNan a) then (nan) else (prim remainder a 9223372036854775808 0 : Nat))
+}
+
+definition{
+  name: addFinite,
+  parameters: [a : Nat, b : Nat],
+  result: Nat,
+  body: (let signA : Nat := (signOf a); (let signB : Nat := (signOf b); (let unitsA : Nat := (unitsOf a); (let unitsB : Nat := (unitsOf b); (if (signA =? signB) then (encode signA (unitsA + unitsB) 0) else (if (unitsA =? unitsB) then 0 else (if (unitsB <? unitsA) then (encode signA (prim subtract unitsA unitsB : Nat) 0) else (encode signB (prim subtract unitsB unitsA : Nat) 0))))))))
+}
+
+definition{
+  name: bitsAdd,
+  parameters: [a : Nat, b : Nat],
+  result: Nat,
+  body: (if ((isNan a) || (isNan b)) then (nan) else (if (isInfinite a) then (if ((isInfinite b) && (not ((signOf a) =? (signOf b)))) then (nan) else a) else (if (isInfinite b) then b else (addFinite a b))))
+}
+
+definition{
+  name: bitsSub,
+  parameters: [a : Nat, b : Nat],
+  result: Nat,
+  body: (bitsAdd a (bitsNeg b))
+}
+
+definition{
+  name: bitsMul,
+  parameters: [a : Nat, b : Nat],
+  result: Nat,
+  body: (if ((isNan a) || (isNan b)) then (nan) else (let sign : Nat := (prim remainder ((signOf a) + (signOf b)) 2 0 : Nat); (let zeroA : Bool := ((bitsAbs a) =? 0); (let zeroB : Bool := ((bitsAbs b) =? 0); (if ((isInfinite a) || (isInfinite b)) then (if (zeroA || zeroB) then (nan) else (withSign sign (infinity))) else (encode sign (prim multiply (unitsOf a) (unitsOf b) : Nat) 1074))))))
+}
+
+definition{
+  name: bitsDiv,
+  parameters: [a : Nat, b : Nat],
+  result: Nat,
+  body: (if ((isNan a) || (isNan b)) then (nan) else (let sign : Nat := (prim remainder ((signOf a) + (signOf b)) 2 0 : Nat); (let zeroA : Bool := ((bitsAbs a) =? 0); (let zeroB : Bool := ((bitsAbs b) =? 0); (if (isInfinite a) then (if (isInfinite b) then (nan) else (withSign sign (infinity))) else (if (isInfinite b) then (withSign sign 0) else (if zeroB then (if zeroA then (nan) else (withSign sign (infinity))) else (let scaled : Nat := (prim multiply (unitsOf a) (two 3274) : Nat); (let divisor : Nat := (unitsOf b); (let whole : Nat := (prim quotient scaled divisor 0 : Nat); (let exact : Bool := ((prim remainder scaled divisor 0 : Nat) =? 0); (encode sign (if exact then (prim multiply whole 2 : Nat) else ((prim multiply whole 2 : Nat) + 1)) 2201))))))))))))
+}
+
+definition{
+  name: rootStep,
+  parameters: [fuel : Nat, value : Nat, guess : Nat],
+  result: Nat,
+  body: (match fuel | Nat.zero => guess | Nat.succ rest => (let next : Nat := (prim quotient (guess + (prim quotient value guess 0 : Nat)) 2 0 : Nat); (if (guess <=? next) then guess else (rootStep rest value next)))),
+  recursive_argument: fuel
+}
+
+definition{
+  name: wholeRoot,
+  parameters: [value : Nat],
+  result: Nat,
+  body: (if (value =? 0) then 0 else (rootStep 64 value (two (prim quotient ((bitLength value) + 1) 2 0 : Nat))))
+}
+
+definition{
+  name: bitsSqrt,
+  parameters: [a : Nat],
+  result: Nat,
+  body: (if (isNan a) then (nan) else (if ((bitsAbs a) =? 0) then a else (if ((signOf a) =? 1) then (nan) else (if (isInfinite a) then a else (let scaled : Nat := (prim multiply (unitsOf a) (two 1194) : Nat); (let root : Nat := (wholeRoot scaled); (encode 0 (if ((prim multiply root root : Nat) =? scaled) then (prim multiply root 2 : Nat) else ((prim multiply root 2 : Nat) + 1)) 61)))))))
+}
+
+definition{
+  name: orderKey,
+  parameters: [bits : Nat],
+  result: Nat,
+  body: (if (9223372036854775808 <=? bits) then (prim subtract 9223372036854775808 (prim subtract bits 9223372036854775808 : Nat) : Nat) else (bits + 9223372036854775808))
+}
+
+definition{
+  name: bitsLt,
+  parameters: [a : Nat, b : Nat],
+  result: Bool,
+  body: (((not (isNan a)) && (not (isNan b))) && ((orderKey a) <? (orderKey b)))
+}
+
+definition{
+  name: bitsLe,
+  parameters: [a : Nat, b : Nat],
+  result: Bool,
+  body: (((not (isNan a)) && (not (isNan b))) && ((orderKey a) <=? (orderKey b)))
+}
+
+definition{
+  name: bitsEq,
+  parameters: [a : Nat, b : Nat],
+  result: Bool,
+  body: (((not (isNan a)) && (not (isNan b))) && ((orderKey a) =? (orderKey b)))
+}
+
+definition{
+  name: bitsMin,
+  parameters: [a : Nat, b : Nat],
+  result: Nat,
+  body: (if ((isNan a) || (isNan b)) then (nan) else (if ((orderKey a) <? (orderKey b)) then a else (if ((orderKey b) <? (orderKey a)) then b else (if (9223372036854775808 <=? a) then a else b))))
+}
+
+definition{
+  name: bitsMax,
+  parameters: [a : Nat, b : Nat],
+  result: Nat,
+  body: (if ((isNan a) || (isNan b)) then (nan) else (if ((orderKey a) <? (orderKey b)) then b else (if ((orderKey b) <? (orderKey a)) then a else (if (9223372036854775808 <=? a) then b else a))))
+}
+
+definition{
+  name: bitsFloor,
+  parameters: [a : Nat],
+  result: Nat,
+  body: (if (isNan a) then (nan) else (if (isInfinite a) then a else (let one : Nat := (two 1074); (let units : Nat := (unitsOf a); (let whole : Nat := (prim quotient units one 0 : Nat); (if ((signOf a) =? 0) then (encode 0 (prim multiply whole one : Nat) 0) else (let up : Nat := (if ((prim remainder units one 0 : Nat) =? 0) then whole else (whole + 1)); (encode 1 (prim multiply up one : Nat) 0))))))))
+}
+
+structure{
+  name: F64,
+  type_parameters: [],
+  parameters: [],
+  fields: [{name: bits, type: Nat}]
+}
+
+definition{
+  name: fadd,
+  parameters: [a : F64, b : F64],
+  result: F64,
+  body: (record F64 {bits := (bitsAdd (project a bits) (project b bits))})
+}
+
+definition{
+  name: fsub,
+  parameters: [a : F64, b : F64],
+  result: F64,
+  body: (record F64 {bits := (bitsSub (project a bits) (project b bits))})
+}
+
+definition{
+  name: fmul,
+  parameters: [a : F64, b : F64],
+  result: F64,
+  body: (record F64 {bits := (bitsMul (project a bits) (project b bits))})
+}
+
+definition{
+  name: fdiv,
+  parameters: [a : F64, b : F64],
+  result: F64,
+  body: (record F64 {bits := (bitsDiv (project a bits) (project b bits))})
+}
+
+definition{
+  name: fmin,
+  parameters: [a : F64, b : F64],
+  result: F64,
+  body: (record F64 {bits := (bitsMin (project a bits) (project b bits))})
+}
+
+definition{
+  name: fmax,
+  parameters: [a : F64, b : F64],
+  result: F64,
+  body: (record F64 {bits := (bitsMax (project a bits) (project b bits))})
+}
+
+definition{
+  name: fneg,
+  parameters: [a : F64],
+  result: F64,
+  body: (record F64 {bits := (bitsNeg (project a bits))})
+}
+
+definition{
+  name: fabs,
+  parameters: [a : F64],
+  result: F64,
+  body: (record F64 {bits := (bitsAbs (project a bits))})
+}
+
+definition{
+  name: fsqrt,
+  parameters: [a : F64],
+  result: F64,
+  body: (record F64 {bits := (bitsSqrt (project a bits))})
+}
+
+definition{
+  name: ffloor,
+  parameters: [a : F64],
+  result: F64,
+  body: (record F64 {bits := (bitsFloor (project a bits))})
+}
+
+definition{
+  name: flt,
+  parameters: [a : F64, b : F64],
+  result: Bool,
+  body: (bitsLt (project a bits) (project b bits))
+}
+
+definition{
+  name: fle,
+  parameters: [a : F64, b : F64],
+  result: Bool,
+  body: (bitsLe (project a bits) (project b bits))
+}
+
+definition{
+  name: feq,
+  parameters: [a : F64, b : F64],
+  result: Bool,
+  body: (bitsEq (project a bits) (project b bits))
+}
+
+theorem{
+  name: assert_0,
+  parameters: [],
+  statement: (((bitsAdd 4591870180066957722 4596373779694328218) =? 4599075939470750516) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_1,
+  parameters: [],
+  statement: (((bitsMul 4609434218613702656 4609434218613702656) =? 4612248968380809216) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_2,
+  parameters: [],
+  statement: (((bitsDiv 4607182418800017408 4613937818241073152) =? 4599676419421066581) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_3,
+  parameters: [],
+  statement: (((bitsSqrt 4611686018427387904) =? 4609047870845172685) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_4,
+  parameters: [],
+  statement: (((bitsSub 4607182418800017408 4607182418800017408) =? 0) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_5,
+  parameters: [],
+  statement: (((bitsFloor 13832806255468478464) =? 13835058055282163712) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_6,
+  parameters: [],
+  statement: ((((bitsLt 13830554455654793216 0) && (bitsEq 9223372036854775808 0)) && (not (bitsEq (nan) (nan)))) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_7,
+  parameters: [],
+  statement: (((bitsMul 9218868437227405312 0) =? 9221120237041090560) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_8,
+  parameters: [],
+  statement: (((bitsDiv 1 4611686018427387904) =? 0) = true),
+  proof: decide{},
+  axioms: []
+}
+\end{semanticmodule}
+\end{lexlean}

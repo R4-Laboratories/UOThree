@@ -1,0 +1,265 @@
+// Three.js scene JSON <-> the canonical scene document (uothree/scene/1).
+//
+// The canonical document is the one form a scene has: a typed table of nodes in pre-order, and one table of entries
+// holding every other value Object3D.toJSON wrote. Entries are addressed by content: a value that occurs a thousand
+// times is one entry, named a thousand times. That is Hologram's rule, the same content addressed once, applied here. Numbers are IEEE 754 binary64 bit patterns, so nothing is
+// rounded. Three's random uuids are replaced by ordinals, so the same scene always gives the same bytes.
+import { kappa } from 'prism-code';
+
+export const FORMAT = 'uothree/scene/2';
+
+/** The object types ObjectLoader.parseObject reads (three r187, src/loaders/ObjectLoader.js). kind = index + 1. */
+export const KINDS = ['Object3D', 'Scene', 'PerspectiveCamera', 'OrthographicCamera', 'AmbientLight', 'DirectionalLight', 'PointLight', 'RectAreaLight', 'SpotLight', 'HemisphereLight', 'LightProbe', 'SkinnedMesh', 'Mesh', 'InstancedMesh', 'BatchedMesh', 'LOD', 'Line', 'LineLoop', 'LineSegments', 'PointCloud', 'Points', 'Sprite', 'Group', 'Bone'];
+
+export const TAG = { null: 0, false: 1, true: 2, number: 3, string: 4, array: 5, object: 6, numbers: 7, ref: 8, asset: 9 };
+
+/** An array of more numbers than this is an asset: its bytes are kept outside the model, named by their BLAKE3 label. */
+export const INLINE_NUMBERS = 32;
+const LIBRARIES = ['geometries', 'materials', 'textures', 'images', 'shapes', 'skeletons', 'animations', 'nodes'];
+const NODE_TYPED = new Set(['type', 'uuid', 'matrix', 'children']);
+const ROOT = '$';
+
+/** A fact the translation has no route for. It is refused by name, never guessed. */
+export class Refusal extends Error {
+  constructor(code, path, detail) {
+    super(`${code} at ${path}: ${detail}`);
+    this.code = code;
+    this.path = path;
+    this.detail = detail;
+  }
+}
+
+const enc = new TextEncoder();
+const dec = new TextDecoder('utf-8', { fatal: true });
+const view = new DataView(new ArrayBuffer(8));
+export const bitsOf = (n) => { view.setFloat64(0, n); return view.getBigUint64(0); };
+export const numberOf = (bits) => { view.setBigUint64(0, bits); return view.getFloat64(0); };
+const hex = (bytes) => Buffer.from(bytes).toString('hex');
+const isPlain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+const sortedKeys = (o) => Object.keys(o).filter((k) => o[k] !== undefined).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+const NAN = 'NaN equals nothing, itself included, so it has no canonical form';
+
+/**
+ * Three.js scene JSON (the object scene.toJSON() returns) to the canonical document. Large number arrays (vertex
+ * buffers) are put in `assets`, label to bytes; the document holds only each one's label and count.
+ */
+export function toCanonical(json, assets = new Map()) {
+  if (!isPlain(json) || !isPlain(json.object)) throw new Refusal('three.not-a-scene', ROOT, 'expected the object Object3D.toJSON returns, with an object member');
+
+  // Ordinals for uuids. First the object tree in pre-order, so a node's ordinal is its position. Then the uuids
+  // held inside each node's own fields (a light's shadow camera), in pre-order. Then each library, in a fixed order.
+  const ordinal = new Map();
+  const register = (uuid, path) => {
+    if (typeof uuid !== 'string' || uuid === '') throw new Refusal('three.uuid', path, 'a uuid must be a non-empty string');
+    if (!ordinal.has(uuid)) ordinal.set(uuid, ordinal.size + 1);
+  };
+  const walkObjects = (o, path, visit) => {
+    visit(o, path);
+    if (o.children === undefined) return;
+    if (!Array.isArray(o.children)) throw new Refusal('three.children', path, 'children must be an array');
+    o.children.forEach((c, i) => {
+      if (!isPlain(c)) throw new Refusal('three.children', `${path}.children[${i}]`, 'a child must be an object');
+      walkObjects(c, `${path}.children[${i}]`, visit);
+    });
+  };
+  const findUuids = (v, path) => {
+    if (Array.isArray(v)) v.forEach((x, i) => findUuids(x, `${path}[${i}]`));
+    else if (isPlain(v)) {
+      for (const k of sortedKeys(v)) {
+        if (k === 'uuid') register(v[k], `${path}.uuid`);
+        else findUuids(v[k], `${path}.${k}`);
+      }
+    }
+  };
+  walkObjects(json.object, `${ROOT}.object`, (o, path) => register(o.uuid, `${path}.uuid`));
+  walkObjects(json.object, `${ROOT}.object`, (o, path) => {
+    for (const k of sortedKeys(o)) if (k !== 'uuid' && k !== 'children') findUuids(o[k], `${path}.${k}`);
+  });
+  for (const lib of LIBRARIES) if (json[lib] !== undefined) findUuids(json[lib], `${ROOT}.${lib}`);
+
+  // Entries, children before parents. An entry equal to one already written is that entry: its index is returned.
+  const entries = [];
+  const seen = new Map();
+  const intern = (tag, num, text, kids) => {
+    const key = `${tag}|${num}|${hex(text)}|${kids.join(',')}`;
+    const had = seen.get(key);
+    if (had) return had;
+    const index = entries.push({ tag, num, text, kids });
+    seen.set(key, index);
+    return index;
+  };
+  const NONE = new Uint8Array(0);
+  const encode = (v, path) => {
+    if (v === null) return intern(TAG.null, 0n, NONE, []);
+    if (v === false) return intern(TAG.false, 0n, NONE, []);
+    if (v === true) return intern(TAG.true, 0n, NONE, []);
+    if (typeof v === 'number') {
+      if (Number.isNaN(v)) throw new Refusal('three.nan', path, NAN);
+      return intern(TAG.number, bitsOf(v), NONE, []);
+    }
+    if (typeof v === 'string') {
+      if (!v.isWellFormed()) throw new Refusal('three.text', path, 'a string with a lone surrogate has no exact UTF-8 form');
+      return ordinal.has(v) ? intern(TAG.ref, BigInt(ordinal.get(v)), NONE, []) : intern(TAG.string, 0n, enc.encode(v), []);
+    }
+    if (Array.isArray(v)) {
+      if (v.length > 0 && v.every((x) => typeof x === 'number')) {
+        const bytes = new Uint8Array(v.length * 8);
+        const dv = new DataView(bytes.buffer);
+        v.forEach((x, i) => {
+          if (Number.isNaN(x)) throw new Refusal('three.nan', `${path}[${i}]`, NAN);
+          dv.setFloat64(i * 8, x);
+        });
+        if (v.length <= INLINE_NUMBERS) return intern(TAG.numbers, 0n, bytes, []);
+        const label = kappa(bytes);
+        assets.set(label, bytes);
+        return intern(TAG.asset, BigInt(v.length), Uint8Array.from(Buffer.from(label.slice(7), 'hex')), []);
+      }
+      return intern(TAG.array, 0n, NONE, v.map((x, i) => {
+        if (x === undefined) throw new Refusal('three.non-json', `${path}[${i}]`, 'an array holds undefined');
+        return encode(x, `${path}[${i}]`);
+      }));
+    }
+    // An object is its keys and values in turn. A key is a string entry, so a key used everywhere is written once.
+    if (isPlain(v)) return intern(TAG.object, 0n, NONE, sortedKeys(v).flatMap((k) => [intern(TAG.string, 0n, enc.encode(k), []), encode(v[k], `${path}.${k}`)]));
+    throw new Refusal('three.non-json', path, `a ${Object.prototype.toString.call(v)} value is not JSON`);
+  };
+
+  const indexIn = (lib) => new Map((Array.isArray(json[lib]) ? json[lib] : []).map((item, i) => [item?.uuid, i + 1]));
+  const geometryIndex = indexIn('geometries');
+  const materialIndex = indexIn('materials');
+
+  const nodes = [];
+  const walk = (o, parent, path) => {
+    const kind = KINDS.indexOf(o.type) + 1;
+    if (kind === 0) throw new Refusal('three.unknown-type', `${path}.type`, `${JSON.stringify(o.type)} is not a type ObjectLoader reads; it would load as a plain Object3D`);
+    let matrix = [];
+    if (o.matrix !== undefined) {
+      if (!Array.isArray(o.matrix) || o.matrix.length !== 16 || !o.matrix.every((x) => typeof x === 'number')) throw new Refusal('three.matrix', `${path}.matrix`, 'a matrix is 16 numbers');
+      o.matrix.forEach((x, i) => { if (!Number.isFinite(x)) throw new Refusal('three.non-finite', `${path}.matrix[${i}]`, `${x} is not a finite matrix entry`); });
+      matrix = o.matrix.map(bitsOf);
+    }
+    const extra = {};
+    for (const k of sortedKeys(o)) if (!NODE_TYPED.has(k)) extra[k] = o[k];
+    // A light's target that is not in the scene is written as the uuid of an object the JSON does not hold
+    // (Light.toJSON). It names nothing here, so it gets an ordinal of its own and stays a reference.
+    if (typeof extra.target === 'string' && !ordinal.has(extra.target)) register(extra.target, `${path}.target`);
+    let geometry = 0;
+    let material = 0;
+    if (typeof o.geometry === 'string' && geometryIndex.has(o.geometry)) { geometry = geometryIndex.get(o.geometry); delete extra.geometry; }
+    if (typeof o.material === 'string' && materialIndex.has(o.material)) { material = materialIndex.get(o.material); delete extra.material; }
+    const node = { kind, parent, matrix, geometry, material, uid: ordinal.get(o.uuid), extra: 0 };
+    const index = nodes.push(node);
+    if (node.uid !== index) throw new Refusal('three.uuid', `${path}.uuid`, 'two objects share a uuid');
+    node.extra = encode(extra, path);
+    (o.children ?? []).forEach((c, i) => walk(c, index, `${path}.children[${i}]`));
+  };
+  walk(json.object, 0, `${ROOT}.object`);
+
+  const libs = {};
+  for (const k of sortedKeys(json)) if (k !== 'object') libs[k] = json[k];
+  const libsRoot = encode(libs, ROOT);
+
+  return { format: FORMAT, nodes, entries, libsRoot, uidCount: ordinal.size, geometryCount: geometryIndex.size, materialCount: materialIndex.size };
+}
+
+/** The conditions the model's theorems state, checked here too so nothing is generated from a document that breaks them. */
+export function validate(doc) {
+  const bad = (path, detail) => { throw new Refusal('lex.ill-formed', path, detail); };
+  const exponent = (bits) => (bits >> 52n) & 0x7ffn;
+  if (doc.nodes.length < 1 || doc.nodes.length > doc.uidCount) bad(ROOT, 'a scene has at least one node and an ordinal for each');
+  if (doc.libsRoot < 1 || doc.libsRoot > doc.entries.length) bad('libsRoot', 'out of range');
+  doc.nodes.forEach((n, i) => {
+    if (n.parent > i) bad(`nodes[${i}].parent`, 'a parent comes before its child');
+    if (n.kind < 1 || n.kind > KINDS.length) bad(`nodes[${i}].kind`, 'not a known kind');
+    if (n.geometry > doc.geometryCount || n.material > doc.materialCount) bad(`nodes[${i}]`, 'a geometry or material index is out of range');
+    if (n.uid !== i + 1) bad(`nodes[${i}].uid`, 'the ordinal of a node is its position');
+    if (n.extra < 1 || n.extra > doc.entries.length) bad(`nodes[${i}].extra`, 'out of range');
+    if ((n.matrix.length !== 16 && n.matrix.length !== 0) || n.matrix.some((b) => exponent(b) === 0x7ffn)) bad(`nodes[${i}].matrix`, 'a matrix is 16 finite numbers, or absent');
+  });
+  const rows = new Set();
+  const used = new Set([doc.libsRoot, ...doc.nodes.map((n) => n.extra)]);
+  doc.entries.forEach((e, i) => {
+    if (e.kids.some((k) => k < 1 || k > i)) bad(`entries[${i}].kids`, 'an entry names only entries before it');
+    if (e.tag > 9) bad(`entries[${i}].tag`, 'not one of the ten tags');
+    if (e.tag === TAG.asset && (e.text.length !== 32 || e.num < 1n)) bad(`entries[${i}]`, 'an asset is a 32-byte label and a count');
+    if (e.tag !== TAG.array && e.tag !== TAG.object && e.kids.length) bad(`entries[${i}].kids`, 'only an array or an object has parts');
+    if (e.tag === TAG.object && (e.kids.length % 2 !== 0 || e.kids.some((k, at) => at % 2 === 0 && doc.entries[k - 1].tag !== TAG.string))) bad(`entries[${i}].kids`, 'an object is keys and values in turn, and a key is a string');
+    const row = `${e.tag}|${e.num}|${hex(e.text)}|${e.kids.join(',')}`;
+    if (rows.has(row)) bad(`entries[${i}]`, 'the same content is written twice');
+    rows.add(row);
+    e.kids.forEach((k) => used.add(k));
+    if (exponent(e.num) === 0x7ffn && (e.num & 0xfffffffffffffn) !== 0n) bad(`entries[${i}].num`, 'NaN');
+    if (e.tag === TAG.ref && (e.num < 1n || e.num > BigInt(doc.uidCount))) bad(`entries[${i}].num`, 'a reference to no ordinal');
+    if (e.tag === TAG.numbers && e.text.length % 8 !== 0) bad(`entries[${i}].text`, 'packed numbers are eight bytes each');
+  });
+  if (used.size !== doc.entries.length) bad('entries', 'an entry that nothing names');
+  return doc;
+}
+
+/** The canonical document as bytes: one line per row, fields in a fixed order. Equal scenes give equal bytes. */
+export function canonicalBytes(doc) {
+  const lines = [doc.format, `nodes ${doc.nodes.length} entries ${doc.entries.length} uids ${doc.uidCount} geometries ${doc.geometryCount} materials ${doc.materialCount} libs ${doc.libsRoot}`];
+  for (const n of doc.nodes) lines.push(`n ${n.kind} ${n.parent} ${n.geometry} ${n.material} ${n.uid} ${n.extra} ${n.matrix.join(',')}`);
+  for (const e of doc.entries) lines.push(`e ${e.tag} ${e.num} ${hex(e.text)} ${e.kids.join(',')}`);
+  return enc.encode(lines.join('\n') + '\n');
+}
+
+/** The scene's kappa label: BLAKE3 over its canonical bytes, the name the rest of the stack gives content. */
+export const digestOf = (doc) => kappa(canonicalBytes(doc));
+
+/** The uuid a generated object gets: derived from the scene's digest and the ordinal, so generation is repeatable. */
+const uuidFor = (seed, n) => {
+  const h = Buffer.from(kappa(enc.encode(`${seed}:${n}`)).slice(7, 39), 'hex');
+  h[6] = (h[6] & 0x0f) | 0x40;
+  h[8] = (h[8] & 0x3f) | 0x80;
+  const s = h.toString('hex');
+  return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20, 32)}`;
+};
+
+/**
+ * The canonical document to Three.js scene JSON, which ObjectLoader.parse reads. `assets` gives an asset's bytes for
+ * its label (a Map, or a function); bytes that are missing, or are not the bytes the label names, are refused.
+ */
+export function fromCanonical(doc, assets = new Map()) {
+  if (doc.format !== FORMAT) throw new Refusal('lex.format', ROOT, `expected ${FORMAT}`);
+  validate(doc);
+  const seed = digestOf(doc);
+  const uuid = (n) => uuidFor(seed, Number(n));
+  const decode = (i) => {
+    const e = doc.entries[i];
+    switch (e.tag) {
+      case TAG.null: return null;
+      case TAG.false: return false;
+      case TAG.true: return true;
+      case TAG.number: return numberOf(e.num);
+      case TAG.string: return dec.decode(e.text);
+      case TAG.ref: return uuid(e.num);
+      case TAG.numbers: {
+        const dv = new DataView(e.text.buffer, e.text.byteOffset, e.text.byteLength);
+        return Array.from({ length: e.text.length / 8 }, (_, k) => dv.getFloat64(k * 8));
+      }
+      case TAG.asset: {
+        const label = `blake3:${hex(e.text)}`;
+        const bytes = typeof assets === 'function' ? assets(label) : assets.get(label);
+        if (!bytes) throw new Refusal('asset.missing', label, 'the scene names an asset that was not given');
+        if (kappa(bytes) !== label) throw new Refusal('asset.label-mismatch', label, 'the bytes given are not the bytes this label names');
+        if (BigInt(bytes.length) !== e.num * 8n) throw new Refusal('asset.size', label, 'the asset does not hold the count of numbers the scene states');
+        const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        return Array.from({ length: bytes.length / 8 }, (_, k) => dv.getFloat64(k * 8));
+      }
+      case TAG.array: return e.kids.map((k) => decode(k - 1));
+      default: return Object.fromEntries(Array.from({ length: e.kids.length / 2 }, (_, at) => [dec.decode(doc.entries[e.kids[at * 2] - 1].text), decode(e.kids[at * 2 + 1] - 1)]));
+    }
+  };
+  const json = decode(doc.libsRoot - 1);
+  const objects = doc.nodes.map((n) => {
+    const o = { uuid: uuid(n.uid), type: KINDS[n.kind - 1], ...decode(n.extra - 1) };
+    if (n.matrix.length) o.matrix = n.matrix.map(numberOf);
+    if (n.geometry) o.geometry = json.geometries[n.geometry - 1].uuid;
+    if (n.material) o.material = json.materials[n.material - 1].uuid;
+    return o;
+  });
+  doc.nodes.forEach((n, i) => { if (n.parent) (objects[n.parent - 1].children ??= []).push(objects[i]); });
+  json.object = objects[0];
+  return json;
+}

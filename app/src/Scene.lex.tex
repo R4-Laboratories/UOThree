@@ -1,0 +1,318 @@
+\begin{lexlean}{Scene}
+\useglossary{lexlean.std.bool@1.2.0}
+\useglossary{lexlean.std.nat@1.2.0}
+\useglossary{prism.arch@1.0.0}
+\title{Bounded byte buffer}
+\begin{semanticmodule}
+structure{
+  name: Node,
+  type_parameters: [],
+  parameters: [],
+  fields: [{name: kind, type: Nat}, {name: parent, type: Nat}, {name: matrix, type: Nat}, {name: geometry, type: Nat}, {name: material, type: Nat}, {name: uid, type: Nat}, {name: extra, type: Nat}]
+}
+
+structure{
+  name: Entry,
+  type_parameters: [],
+  parameters: [],
+  fields: [{name: tag, type: Nat}, {name: num, type: Nat}, {name: text, type: Bytes}, {name: kids, type: (List Nat)}]
+}
+
+definition{
+  name: nodeCount,
+  parameters: [],
+  result: Nat,
+  body: 10
+}
+
+definition{
+  name: entryCount,
+  parameters: [],
+  result: Nat,
+  body: 124
+}
+
+definition{
+  name: uidCount,
+  parameters: [],
+  result: Nat,
+  body: 15
+}
+
+definition{
+  name: geometryCount,
+  parameters: [],
+  result: Nat,
+  body: 0
+}
+
+definition{
+  name: materialCount,
+  parameters: [],
+  result: Nat,
+  body: 0
+}
+
+definition{
+  name: libsRoot,
+  parameters: [],
+  result: Nat,
+  body: 124
+}
+
+definition{
+  name: finite,
+  parameters: [bits : Nat],
+  result: Bool,
+  body: (not ((prim remainder (prim quotient bits 4503599627370496 0 : Nat) 2048 0 : Nat) =? 2047))
+}
+
+definition{
+  name: notNan,
+  parameters: [bits : Nat],
+  result: Bool,
+  body: ((finite bits) || ((prim remainder bits 4503599627370496 0 : Nat) =? 0))
+}
+
+definition{
+  name: doublesFinite,
+  parameters: [fuel : Nat, packed : Nat],
+  result: Bool,
+  body: (match fuel | Nat.zero => true | Nat.succ rest => ((finite (prim remainder packed 18446744073709551616 0 : Nat)) && (doublesFinite rest (prim quotient packed 18446744073709551616 0 : Nat)))),
+  recursive_argument: fuel
+}
+
+definition{
+  name: matrixOk,
+  parameters: [matrix : Nat],
+  result: Bool,
+  body: ((matrix =? 0) || ((179769313486231590772930519078902473361797697894230657273430081157732675805500963132708477322407536021120113879871393357658789768814416622492847430639474124377767893424865485276302219601246094119453082952085005768838150682342462881473913110540827237163350510684586298239947245938479716304835356329624224137216 <=? matrix) && ((matrix <? 359538626972463181545861038157804946723595395788461314546860162315465351611001926265416954644815072042240227759742786715317579537628833244985694861278948248755535786849730970552604439202492188238906165904170011537676301364684925762947826221081654474326701021369172596479894491876959432609670712659248448274432) && (doublesFinite 16 matrix))))
+}
+
+definition{
+  name: nodeOk,
+  parameters: [node : Node, index : Nat],
+  result: Bool,
+  body: (((project node parent) <=? index) && ((1 <=? (project node kind)) && (((project node kind) <=? 24) && (((project node geometry) <=? (geometryCount)) && (((project node material) <=? (materialCount)) && (((project node uid) =? (index + 1)) && ((1 <=? (project node extra)) && (((project node extra) <=? (entryCount)) && (matrixOk (project node matrix))))))))))
+}
+
+definition{
+  name: nodesWellFormed,
+  parameters: [rest : (List Node), index : Nat],
+  result: Bool,
+  body: (match rest | List.nil => true | List.cons head tail => ((nodeOk head index) && (nodesWellFormed tail (index + 1)))),
+  recursive_argument: rest
+}
+
+definition{
+  name: nodesLength,
+  parameters: [rest : (List Node)],
+  result: Nat,
+  body: (match rest | List.nil => 0 | List.cons head tail => ((nodesLength tail) + 1)),
+  recursive_argument: rest
+}
+
+definition{
+  name: kidsBefore,
+  parameters: [rest : (List Nat), index : Nat],
+  result: Bool,
+  body: (match rest | List.nil => true | List.cons head tail => ((1 <=? head) && ((head <=? index) && (kidsBefore tail index)))),
+  recursive_argument: rest
+}
+
+definition{
+  name: entryOk,
+  parameters: [entry : Entry, index : Nat],
+  result: Bool,
+  body: ((kidsBefore (project entry kids) index) && (((project entry tag) <=? 9) && (((not ((project entry tag) =? 9)) || (((prim length (project entry text) : Nat) =? 32) && (1 <=? (project entry num)))) && ((notNan (project entry num)) && ((not ((project entry tag) =? 8)) || ((1 <=? (project entry num)) && ((project entry num) <=? (uidCount))))))))
+}
+
+definition{
+  name: entriesWellFormed,
+  parameters: [rest : (List Entry), index : Nat],
+  result: Bool,
+  body: (match rest | List.nil => true | List.cons head tail => ((entryOk head index) && (entriesWellFormed tail (index + 1)))),
+  recursive_argument: rest
+}
+
+definition{
+  name: entriesLength,
+  parameters: [rest : (List Entry)],
+  result: Nat,
+  body: (match rest | List.nil => 0 | List.cons head tail => ((entriesLength tail) + 1)),
+  recursive_argument: rest
+}
+
+theorem{
+  name: header_in_range,
+  parameters: [],
+  statement: (((1 <=? (nodeCount)) && (((nodeCount) <=? (uidCount)) && ((1 <=? (libsRoot)) && ((libsRoot) <=? (entryCount))))) = true),
+  proof: decide{},
+  axioms: []
+}
+
+definition{
+  name: nodes0,
+  parameters: [],
+  result: (List Node),
+  body: (cons (record Node {kind := 2, parent := 0, matrix := 224667752865239138956697101358618594028086527226700862935226705431258195177822126532308275247413150144047436400107233671478942336061278422486029933387011794568265448107858387145577983064610485206435123834928939133279169450054945171231241738920120263265636592734086831863554591940493431910638685826088538472448, geometry := 0, material := 0, uid := 1, extra := 24})
+    (cons (record Node {kind := 23, parent := 1, matrix := 224667752865239138956697101358618594028086527226700862935226705431258195177822126532308275247413150144047436400107233671478942336061278422486029933387011794568265448107858387145577983064610485206435123834928939133279169450054945171231241738920120263265636592734086831863554591940493431910638685826088538472448, geometry := 0, material := 0, uid := 2, extra := 26})
+    (cons (record Node {kind := 3, parent := 2, matrix := 224667752865239138956697101358618594028086527226700862935226705431258195177822126532308275247413150144047436400107233671478942336061278422486029933387011794568265448107858387145577983064610485206435123834928939133279169450054945171231241738920120263267204642171500809343443949813769411747732604914219656151040, geometry := 0, material := 0, uid := 3, extra := 41})
+    (cons (record Node {kind := 4, parent := 2, matrix := 224667752865239138956697101358618594028086527226700862935226705431258195177822126532308275247413150144047436400107233671478942336061278422486029933387011794568265448107858387145577983064610485206435123834928939133279169450054945171231241738920120263265636592734086831863554591940493431910638685826088538472448, geometry := 0, material := 0, uid := 4, extra := 52})
+    (cons (record Node {kind := 6, parent := 1, matrix := 224667752865239138956697101358618594028086527226700862935226705431258195177822126532308275247413150144047436400107233671478942336061278422486029933387011794568265448107858387145577983064610485206435123834928939133279169450054945171260203896005967539197737196419537504727115673859394666978539010614553842024448, geometry := 0, material := 0, uid := 5, extra := 80})
+    (cons (record Node {kind := 9, parent := 1, matrix := 224667752865239138956697101358618594028086527226700862935226705431258195177822126532308275247413150144047436400107233671478942336061278422486029933387011794568265448107858387145577983064610485206435123834928939133279169450054945171318085805848107409834885639419990298833409373657533419912064868596178252464128, geometry := 0, material := 0, uid := 6, extra := 96})
+    (cons (record Node {kind := 5, parent := 1, matrix := 224667752865239138956697101358618594028086527226700862935226705431258195177822126532308275247413150144047436400107233671478942336061278422486029933387011794568265448107858387145577983064610485206435123834928939133279169450054945171231241738920120263265636592734086831863554591940493431910638685826088538472448, geometry := 0, material := 0, uid := 7, extra := 99})
+    (cons (record Node {kind := 10, parent := 1, matrix := 224667752865239138956697101358618594028086527226700862935226705431258195177822126532308275247413150144047436400107233671478942336061278422486029933387011794568265448107858387145577983064610485206435123834928939133279169450054945171231241738920120263267204335672392636165655180949268198205480655948082363498496, geometry := 0, material := 0, uid := 8, extra := 104})
+    (cons (record Node {kind := 7, parent := 1, matrix := 224667752865239138956697101358618594028086527226700862935226705431258195177822126532308275247413150144047436400107233671478942336061278422486029933387011794568265448107858387145577983064610485206435123834928939133279169450054945171231241738920120263265636592734086831863554591940493431910638685826088538472448, geometry := 0, material := 0, uid := 9, extra := 112})
+    (cons (record Node {kind := 8, parent := 1, matrix := 224667752865239138956697101358618594028086527226700862935226705431258195177822126532308275247413150144047436400107233671478942336061278422486029933387011794568265448107858387145577983064610485206435123834928939133279169450054945171231241738920120263265636592734086831863554591940493431910638685826088538472448, geometry := 0, material := 0, uid := 10, extra := 116})
+    (nil Node)))))))))))
+}
+
+theorem{
+  name: nodes0_well_formed,
+  parameters: [],
+  statement: (((nodesWellFormed (nodes0) 0) && ((nodesLength (nodes0)) =? 10)) = true),
+  proof: decide{},
+  axioms: []
+}
+
+definition{
+  name: entries0,
+  parameters: [],
+  result: (List Entry),
+  body: (cons (record Entry {tag := 4, num := 0, text := 0x6261636b67726f756e64426c757272696e657373, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 0, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x6261636b67726f756e64496e74656e73697479, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4607182418800017408, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x6261636b67726f756e64526f746174696f6e, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x58595a, kids := (nil Nat)})
+    (cons (record Entry {tag := 5, num := 0, text := 0x, kids := (cons 2 (cons 2 (cons 2 (cons 6 (nil Nat)))))})
+    (cons (record Entry {tag := 4, num := 0, text := 0x63617374536861646f77, kids := (nil Nat)})
+    (cons (record Entry {tag := 1, num := 0, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x656e7669726f6e6d656e74496e74656e73697479, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x656e7669726f6e6d656e74526f746174696f6e, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x6672757374756d43756c6c6564, kids := (nil Nat)})
+    (cons (record Entry {tag := 2, num := 0, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x6c6179657273, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x6d61747269784175746f557064617465, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x6e616d65, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x72656365697665536861646f77, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x72656e6465724f72646572, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x737461746963, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x7570, kids := (nil Nat)})
+    (cons (record Entry {tag := 7, num := 0, text := 0x00000000000000003ff00000000000000000000000000000, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x76697369626c65, kids := (nil Nat)})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 1 (cons 2 (cons 3 (cons 4 (cons 5 (cons 7 (cons 8 (cons 9 (cons 10 (cons 4 (cons 11 (cons 7 (cons 12 (cons 13 (cons 14 (cons 4 (cons 15 (cons 13 (cons 16 (cons 17 (cons 18 (cons 9 (cons 19 (cons 2 (cons 20 (cons 9 (cons 21 (cons 22 (cons 23 (cons 13 (nil Nat)))))))))))))))))))))))))))))))})
+    (cons (record Entry {tag := 4, num := 0, text := 0x726967, kids := (nil Nat)})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 8 (cons 9 (cons 12 (cons 13 (cons 14 (cons 4 (cons 15 (cons 13 (cons 16 (cons 25 (cons 18 (cons 9 (cons 19 (cons 2 (cons 20 (cons 9 (cons 21 (cons 22 (cons 23 (cons 13 (nil Nat)))))))))))))))))))))})
+    (cons (record Entry {tag := 4, num := 0, text := 0x617370656374, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4610685218510194460, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x666172, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4636737291354636288, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x66696c6d4761756765, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4630122629401935872, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x66696c6d4f6666736574, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x666f637573, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4621819117588971520, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x666f76, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4632233691727265792, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x6e656172, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4591870180066957722, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x7a6f6f6d, kids := (nil Nat)})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 27 (cons 28 (cons 8 (cons 9 (cons 29 (cons 30 (cons 31 (cons 32 (cons 33 (cons 2 (cons 34 (cons 35 (cons 36 (cons 37 (cons 12 (cons 13 (cons 14 (cons 4 (cons 15 (cons 13 (cons 16 (cons 17 (cons 38 (cons 39 (cons 18 (cons 9 (cons 19 (cons 2 (cons 20 (cons 9 (cons 21 (cons 22 (cons 23 (cons 13 (cons 40 (cons 4 (nil Nat)))))))))))))))))))))))))))))))))))))})
+    (cons (record Entry {tag := 4, num := 0, text := 0x626f74746f6d, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 13832806255468478464, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x6c656674, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 13835058055282163712, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4576918229304087675, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x7269676874, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4611686018427387904, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x746f70, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4609434218613702656, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4608308318706860032, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 42 (cons 43 (cons 8 (cons 9 (cons 29 (cons 37 (cons 12 (cons 13 (cons 14 (cons 4 (cons 44 (cons 45 (cons 15 (cons 13 (cons 16 (cons 17 (cons 38 (cons 46 (cons 18 (cons 9 (cons 19 (cons 2 (cons 47 (cons 48 (cons 20 (cons 9 (cons 49 (cons 50 (cons 21 (cons 22 (cons 23 (cons 13 (cons 40 (cons 51 (nil Nat)))))))))))))))))))))))))))))))))))})
+    (cons (record Entry {tag := 4, num := 0, text := 0x636f6c6f72, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4715267005970644992, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x696e74656e73697479, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4612811918334230528, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x736861646f77, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x62696173, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x626c757253616d706c6573, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4620693217682128896, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x63616d657261, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 13840687554816376832, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4647503709213818880, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4602678819172646912, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4617315517961601024, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x74797065, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x4f7274686f6772617068696343616d657261, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x75756964, kids := (nil Nat)})
+    (cons (record Entry {tag := 8, num := 11, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 42 (cons 62 (cons 8 (cons 9 (cons 29 (cons 63 (cons 12 (cons 13 (cons 14 (cons 4 (cons 44 (cons 62 (cons 15 (cons 13 (cons 16 (cons 17 (cons 38 (cons 64 (cons 18 (cons 9 (cons 19 (cons 2 (cons 47 (cons 65 (cons 20 (cons 9 (cons 49 (cons 65 (cons 66 (cons 67 (cons 21 (cons 22 (cons 68 (cons 69 (cons 23 (cons 13 (cons 40 (cons 4 (nil Nat)))))))))))))))))))))))))))))))))))))))})
+    (cons (record Entry {tag := 4, num := 0, text := 0x6d617053697a65, kids := (nil Nat)})
+    (cons (record Entry {tag := 7, num := 0, text := 0x40900000000000004090000000000000, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x6d617054797065, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4652086473678389248, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x6e6f726d616c42696173, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x726164697573, kids := (nil Nat)})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 58 (cons 2 (cons 59 (cons 60 (cons 61 (cons 70 (cons 55 (cons 4 (cons 71 (cons 72 (cons 73 (cons 74 (cons 75 (cons 2 (cons 76 (cons 4 (nil Nat)))))))))))))))))})
+    (cons (record Entry {tag := 4, num := 0, text := 0x746172676574, kids := (nil Nat)})
+    (cons (record Entry {tag := 8, num := 14, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 8 (cons 13 (cons 53 (cons 54 (cons 12 (cons 13 (cons 55 (cons 56 (cons 14 (cons 4 (cons 15 (cons 13 (cons 16 (cons 17 (cons 18 (cons 9 (cons 19 (cons 2 (cons 57 (cons 77 (cons 20 (cons 9 (cons 78 (cons 79 (cons 21 (cons 22 (cons 23 (cons 13 (nil Nat)))))))))))))))))))))))))))))})
+    (cons (record Entry {tag := 4, num := 0, text := 0x616e676c65, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4601756463063081280, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4711070186730422272, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x6465636179, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x64697374616e6365, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4626322717216342016, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4629137466983448576, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x70656e756d627261, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4600877379321698714, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x506572737065637469766543616d657261, kids := (nil Nat)})
+    (cons (record Entry {tag := 8, num := 12, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 27 (cons 4 (cons 8 (cons 9 (cons 29 (cons 63 (cons 31 (cons 32 (cons 33 (cons 2 (cons 34 (cons 35 (cons 36 (cons 37 (cons 12 (cons 13 (cons 14 (cons 4 (cons 15 (cons 13 (cons 16 (cons 17 (cons 38 (cons 64 (cons 18 (cons 9 (cons 19 (cons 2 (cons 20 (cons 9 (cons 66 (cons 90 (cons 21 (cons 22 (cons 68 (cons 91 (cons 23 (cons 13 (cons 40 (cons 4 (nil Nat)))))))))))))))))))))))))))))))))))))))))})
+    (cons (record Entry {tag := 7, num := 0, text := 0x40800000000000004080000000000000, kids := (nil Nat)})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 27 (cons 4 (cons 58 (cons 2 (cons 59 (cons 60 (cons 61 (cons 92 (cons 34 (cons 4 (cons 55 (cons 4 (cons 71 (cons 93 (cons 73 (cons 74 (cons 75 (cons 2 (cons 76 (cons 4 (nil Nat)))))))))))))))))))))})
+    (cons (record Entry {tag := 8, num := 15, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 81 (cons 82 (cons 8 (cons 9 (cons 53 (cons 83 (cons 84 (cons 50 (cons 85 (cons 86 (cons 12 (cons 13 (cons 55 (cons 87 (cons 14 (cons 4 (cons 15 (cons 13 (cons 16 (cons 17 (cons 88 (cons 89 (cons 18 (cons 9 (cons 19 (cons 2 (cons 57 (cons 94 (cons 20 (cons 9 (cons 78 (cons 95 (cons 21 (cons 22 (cons 23 (cons 13 (nil Nat)))))))))))))))))))))))))))))))))))))})
+    (cons (record Entry {tag := 3, num := 4706279288687558656, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4603579539098121011, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 8 (cons 9 (cons 53 (cons 97 (cons 12 (cons 13 (cons 55 (cons 98 (cons 14 (cons 4 (cons 15 (cons 13 (cons 16 (cons 17 (cons 18 (cons 9 (cons 19 (cons 2 (cons 20 (cons 9 (cons 21 (cons 22 (cons 23 (cons 13 (nil Nat)))))))))))))))))))))))))})
+    (cons (record Entry {tag := 3, num := 4715268809320038400, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x67726f756e64436f6c6f72, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4701775706240057344, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4607632778762754458, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 8 (cons 9 (cons 53 (cons 100 (cons 12 (cons 13 (cons 101 (cons 102 (cons 55 (cons 103 (cons 14 (cons 4 (cons 15 (cons 13 (cons 16 (cons 17 (cons 18 (cons 9 (cons 19 (cons 2 (cons 20 (cons 9 (cons 21 (cons 22 (cons 23 (cons 13 (nil Nat)))))))))))))))))))))))))))})
+    (cons (record Entry {tag := 3, num := 4715252353689714688, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4622945017495814144, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4616189618054758400, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4636033603912859648, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 8, num := 13, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 27 (cons 4 (cons 8 (cons 9 (cons 29 (cons 63 (cons 31 (cons 32 (cons 33 (cons 2 (cons 34 (cons 35 (cons 36 (cons 108 (cons 12 (cons 13 (cons 14 (cons 4 (cons 15 (cons 13 (cons 16 (cons 17 (cons 38 (cons 64 (cons 18 (cons 9 (cons 19 (cons 2 (cons 20 (cons 9 (cons 66 (cons 90 (cons 21 (cons 22 (cons 68 (cons 109 (cons 23 (cons 13 (cons 40 (cons 4 (nil Nat)))))))))))))))))))))))))))))))))))))))))})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 58 (cons 2 (cons 59 (cons 60 (cons 61 (cons 110 (cons 55 (cons 4 (cons 71 (cons 93 (cons 73 (cons 74 (cons 75 (cons 2 (cons 76 (cons 4 (nil Nat)))))))))))))))))})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 8 (cons 9 (cons 53 (cons 105 (cons 84 (cons 48 (cons 85 (cons 106 (cons 12 (cons 13 (cons 55 (cons 107 (cons 14 (cons 4 (cons 15 (cons 13 (cons 16 (cons 17 (cons 18 (cons 9 (cons 19 (cons 2 (cons 57 (cons 111 (cons 20 (cons 9 (cons 21 (cons 22 (cons 23 (cons 13 (nil Nat)))))))))))))))))))))))))))))))})
+    (cons (record Entry {tag := 4, num := 0, text := 0x686569676874, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4613937818241073152, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x7769647468, kids := (nil Nat)})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 8 (cons 9 (cons 53 (cons 100 (cons 12 (cons 13 (cons 113 (cons 4 (cons 55 (cons 114 (cons 14 (cons 4 (cons 15 (cons 13 (cons 16 (cons 17 (cons 18 (cons 9 (cons 19 (cons 2 (cons 20 (cons 9 (cons 21 (cons 22 (cons 23 (cons 13 (cons 115 (cons 48 (nil Nat)))))))))))))))))))))))))))))})
+    (cons (record Entry {tag := 4, num := 0, text := 0x6d65746164617461, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x67656e657261746f72, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x4f626a65637433442e746f4a534f4e, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x4f626a656374, kids := (nil Nat)})
+    (cons (record Entry {tag := 4, num := 0, text := 0x76657273696f6e, kids := (nil Nat)})
+    (cons (record Entry {tag := 3, num := 4616977747989548237, text := 0x, kids := (nil Nat)})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 118 (cons 119 (cons 66 (cons 120 (cons 121 (cons 122 (nil Nat)))))))})
+    (cons (record Entry {tag := 6, num := 0, text := 0x, kids := (cons 117 (cons 123 (nil Nat)))})
+    (nil Entry)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+}
+
+theorem{
+  name: entries0_well_formed,
+  parameters: [],
+  statement: (((entriesWellFormed (entries0) 0) && ((entriesLength (entries0)) =? 124)) = true),
+  proof: decide{},
+  axioms: []
+}
+\end{semanticmodule}
+\end{lexlean}

@@ -1,0 +1,249 @@
+\begin{lexlean}{Rules}
+\useglossary{lexlean.std.bool@1.2.0}
+\useglossary{lexlean.std.nat@1.2.0}
+\useglossary{prism.arch@1.0.0}
+\importmodule{Float}
+\title{Bounded byte buffer}
+\begin{semanticmodule}
+definition{
+  name: pointsFor,
+  parameters: [kind : Nat, combo : Nat],
+  result: Nat,
+  body: (let base : Nat := (if (kind =? 0) then 10 else (if (kind =? 1) then 25 else 100)); (prim multiply base (combo + 1) : Nat))
+}
+
+definition{
+  name: addScore,
+  parameters: [score : Nat, kind : Nat, combo : Nat],
+  result: Nat,
+  body: (let total : Nat := (score + (pointsFor kind combo)); (if (999999 <? total) then 999999 else total))
+}
+
+definition{
+  name: livesAfterHit,
+  parameters: [lives : Nat, shielded : Bool],
+  result: Nat,
+  body: (if shielded then lives else (prim subtract lives 1 : Nat))
+}
+
+definition{
+  name: isGameOver,
+  parameters: [lives : Nat, timeLeft : Nat],
+  result: Bool,
+  body: ((lives =? 0) || (timeLeft =? 0))
+}
+
+definition{
+  name: levelFor,
+  parameters: [score : Nat],
+  result: Nat,
+  body: (let level : Nat := ((prim quotient score 1000 0 : Nat) + 1); (if (20 <=? level) then 20 else level))
+}
+
+definition{
+  name: cellIndex,
+  parameters: [x : Nat, z : Nat, width : Nat],
+  result: Nat,
+  body: ((prim multiply z width : Nat) + x)
+}
+
+definition{
+  name: nextWave,
+  parameters: [wave : Nat, alive : Nat, level : Nat],
+  result: Nat,
+  body: (if (not (alive =? 0)) then wave else (let bonus : Bool := ((prim remainder wave 5 0 : Nat) =? 4); (let step : Nat := (if bonus then 2 else 1); (wave + step))))
+}
+
+definition{
+  name: averageScore,
+  parameters: [total : Nat, players : Nat],
+  result: Nat,
+  body: (prim quotient total players 0 : Nat)
+}
+
+definition{
+  name: waveBonus,
+  parameters: [fuel : Nat],
+  result: Nat,
+  body: (match fuel | Nat.zero => 0 | Nat.succ rest => ((prim multiply (rest + 1) 10 : Nat) + (waveBonus rest))),
+  recursive_argument: fuel
+}
+
+definition{
+  name: moveSpeed,
+  parameters: [level : Float::F64],
+  result: Float::F64,
+  body: (Float::fadd (record Float::F64 {bits := 4612811918334230528}) (Float::fmul level (record Float::F64 {bits := 4591870180066957722})))
+}
+
+definition{
+  name: distance,
+  parameters: [ax : Float::F64, az : Float::F64, bx : Float::F64, bz : Float::F64],
+  result: Float::F64,
+  body: (let dx : Float::F64 := (Float::fsub bx ax); (let dz : Float::F64 := (Float::fsub bz az); (Float::fsqrt (Float::fadd (Float::fmul dx dx) (Float::fmul dz dz)))))
+}
+
+definition{
+  name: stepToward,
+  parameters: [from : Float::F64, to : Float::F64, speed : Float::F64, dt : Float::F64],
+  result: Float::F64,
+  body: (let gap : Float::F64 := (Float::fsub to from); (let reach : Float::F64 := (Float::fmul speed dt); (if (Float::fle (Float::fabs gap) reach) then to else (if (Float::flt (record Float::F64 {bits := 0}) gap) then (Float::fadd from reach) else (Float::fsub from reach)))))
+}
+
+definition{
+  name: clampToArena,
+  parameters: [x : Float::F64, half : Float::F64],
+  result: Float::F64,
+  body: (Float::fmax (Float::fneg half) (Float::fmin half x))
+}
+
+definition{
+  name: inRange,
+  parameters: [ax : Float::F64, az : Float::F64, bx : Float::F64, bz : Float::F64, radius : Float::F64],
+  result: Bool,
+  body: (Float::fle (distance ax az bx bz) radius)
+}
+
+definition{
+  name: cellOf,
+  parameters: [x : Float::F64, size : Float::F64],
+  result: Float::F64,
+  body: (Float::ffloor (Float::fdiv x size))
+}
+
+definition{
+  name: lerp,
+  parameters: [a : Float::F64, b : Float::F64, t : Float::F64],
+  result: Float::F64,
+  body: (Float::fadd a (Float::fmul (Float::fsub b a) t))
+}
+
+theorem{
+  name: assert_0,
+  parameters: [],
+  statement: (((pointsFor 2 3) =? 400) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_1,
+  parameters: [],
+  statement: (((addScore 999990 2 0) =? 999999) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_2,
+  parameters: [],
+  statement: ((((livesAfterHit 0 false) =? 0) && ((livesAfterHit 3 true) =? 3)) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_3,
+  parameters: [],
+  statement: (((isGameOver 0 30) && (not (isGameOver 2 30))) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_4,
+  parameters: [],
+  statement: ((((levelFor 54321) =? 20) && ((levelFor 999) =? 1)) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_5,
+  parameters: [],
+  statement: ((((nextWave 4 0 1) =? 6) && ((nextWave 4 3 1) =? 4)) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_6,
+  parameters: [],
+  statement: (((averageScore 10 0) =? 0) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_7,
+  parameters: [],
+  statement: (((waveBonus 4) =? 100) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_8,
+  parameters: [],
+  statement: ((Float::feq (moveSpeed (record Float::F64 {bits := 4613937818241073152})) (record Float::F64 {bits := 4613487458278336102})) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_9,
+  parameters: [],
+  statement: ((Float::feq (Float::fadd (record Float::F64 {bits := 4591870180066957722}) (record Float::F64 {bits := 4596373779694328218})) (record Float::F64 {bits := 4599075939470750516})) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_10,
+  parameters: [],
+  statement: ((Float::feq (distance (record Float::F64 {bits := 0}) (record Float::F64 {bits := 0}) (record Float::F64 {bits := 4613937818241073152}) (record Float::F64 {bits := 4616189618054758400})) (record Float::F64 {bits := 4617315517961601024})) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_11,
+  parameters: [],
+  statement: ((((Float::feq (stepToward (record Float::F64 {bits := 0}) (record Float::F64 {bits := 4621819117588971520}) (record Float::F64 {bits := 4616189618054758400}) (record Float::F64 {bits := 4602678819172646912})) (record Float::F64 {bits := 4611686018427387904})) && (Float::feq (stepToward (record Float::F64 {bits := 4621256167635550208}) (record Float::F64 {bits := 4621819117588971520}) (record Float::F64 {bits := 4616189618054758400}) (record Float::F64 {bits := 4602678819172646912})) (record Float::F64 {bits := 4621819117588971520}))) && (Float::feq (stepToward (record Float::F64 {bits := 0}) (record Float::F64 {bits := 13845191154443747328}) (record Float::F64 {bits := 4616189618054758400}) (record Float::F64 {bits := 4602678819172646912})) (record Float::F64 {bits := 13835058055282163712}))) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_12,
+  parameters: [],
+  statement: ((((Float::feq (clampToArena (record Float::F64 {bits := 4623226492472524800}) (record Float::F64 {bits := 4620693217682128896})) (record Float::F64 {bits := 4620693217682128896})) && (Float::feq (clampToArena (record Float::F64 {bits := 13846598529327300608}) (record Float::F64 {bits := 4620693217682128896})) (record Float::F64 {bits := 13844065254536904704}))) && (Float::feq (clampToArena (record Float::F64 {bits := 4608308318706860032}) (record Float::F64 {bits := 4620693217682128896})) (record Float::F64 {bits := 4608308318706860032}))) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_13,
+  parameters: [],
+  statement: (((inRange (record Float::F64 {bits := 0}) (record Float::F64 {bits := 0}) (record Float::F64 {bits := 4613937818241073152}) (record Float::F64 {bits := 4616189618054758400}) (record Float::F64 {bits := 4617315517961601024})) && (not (inRange (record Float::F64 {bits := 0}) (record Float::F64 {bits := 0}) (record Float::F64 {bits := 4613937818241073152}) (record Float::F64 {bits := 4616189618054758400}) (record Float::F64 {bits := 4617314392061694181})))) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_14,
+  parameters: [],
+  statement: (((Float::feq (cellOf (record Float::F64 {bits := 13826050856027422720}) (record Float::F64 {bits := 4611686018427387904})) (record Float::F64 {bits := 13830554455654793216})) && (Float::feq (cellOf (record Float::F64 {bits := 4620580627691444634}) (record Float::F64 {bits := 4611686018427387904})) (record Float::F64 {bits := 4613937818241073152}))) = true),
+  proof: decide{},
+  axioms: []
+}
+
+theorem{
+  name: assert_15,
+  parameters: [],
+  statement: ((Float::feq (lerp (record Float::F64 {bits := 4611686018427387904}) (record Float::F64 {bits := 4616189618054758400}) (record Float::F64 {bits := 4598175219545276416})) (record Float::F64 {bits := 4612811918334230528})) = true),
+  proof: decide{},
+  axioms: []
+}
+\end{semanticmodule}
+\end{lexlean}

@@ -1,0 +1,146 @@
+# frontier.toml: what uothree lifted from game-rules.js, and what it carries unproved.
+spec = "uothree/frontier/1"
+source = "blake3:9251fdd247f6d33b6ae60fcf266ccc051f02ec80d6630d01d97bf6dd4c98e1b6"
+model = "blake3:5e73a9f14d68c1fb9b2d9d6338f26ff1e4bc670740ead06a3485e4e32b8d7c3e"
+
+[lift]
+functions = 23
+lifted = 16
+carried = 7
+assertions = 16
+
+[[lifted]]
+key = "game-rules.js#pointsFor"
+definition = "Rules::pointsFor"
+
+[[lifted]]
+key = "game-rules.js#addScore"
+definition = "Rules::addScore"
+
+[[lifted]]
+key = "game-rules.js#livesAfterHit"
+definition = "Rules::livesAfterHit"
+
+[[lifted]]
+key = "game-rules.js#isGameOver"
+definition = "Rules::isGameOver"
+
+[[lifted]]
+key = "game-rules.js#levelFor"
+definition = "Rules::levelFor"
+
+[[lifted]]
+key = "game-rules.js#cellIndex"
+definition = "Rules::cellIndex"
+
+[[lifted]]
+key = "game-rules.js#nextWave"
+definition = "Rules::nextWave"
+
+[[lifted]]
+key = "game-rules.js#averageScore"
+definition = "Rules::averageScore"
+
+[[lifted]]
+key = "game-rules.js#waveBonus"
+definition = "Rules::waveBonus"
+
+[[lifted]]
+key = "game-rules.js#moveSpeed"
+definition = "Rules::moveSpeed"
+
+[[lifted]]
+key = "game-rules.js#distance"
+definition = "Rules::distance"
+
+[[lifted]]
+key = "game-rules.js#stepToward"
+definition = "Rules::stepToward"
+
+[[lifted]]
+key = "game-rules.js#clampToArena"
+definition = "Rules::clampToArena"
+
+[[lifted]]
+key = "game-rules.js#inRange"
+definition = "Rules::inRange"
+
+[[lifted]]
+key = "game-rules.js#cellOf"
+definition = "Rules::cellOf"
+
+[[lifted]]
+key = "game-rules.js#lerp"
+definition = "Rules::lerp"
+
+[[carried]]
+key = "game-rules.js#ImportDeclaration"
+reason = "top-level"
+detail = "a top-level ImportDeclaration is not a function"
+line = 3
+
+[[carried]]
+key = "game-rules.js#MAX_SCORE"
+reason = "top-level"
+detail = "a top-level VariableDeclaration is not a function"
+line = 8
+
+[[carried]]
+key = "game-rules.js#heading"
+reason = "transcendental"
+detail = "Math.atan2 is not fixed to the last digit by the language, so browsers may differ"
+line = 104
+
+[[carried]]
+key = "game-rules.js#mix"
+reason = "untyped"
+detail = "a value is never used in a way that says whether it is a bigint, a number or a boolean; say it above the function: @param {number} name"
+line = 107
+
+[[carried]]
+key = "game-rules.js#damage"
+reason = "signed"
+detail = "a - b on bigints can go below zero; write monus(a, b), which stops at zero"
+line = 113
+
+[[carried]]
+key = "game-rules.js#countdown"
+reason = "mutation"
+detail = "let declares a value that can change; use const"
+line = 117
+
+[[carried]]
+key = "game-rules.js#factorial"
+reason = "recursion"
+detail = "factorial calls itself; start it with: if (fuel === 0n) return ...; const rest = fuel - 1n;"
+line = 122
+
+[[carried]]
+key = "game-rules.js#bossScore"
+reason = "calls-carried"
+detail = "bossScore calls factorial, which did not lift"
+line = 126
+
+[[carried]]
+key = "game-rules.js#placeEnemy"
+reason = "effect"
+detail = "a statement that only acts, and returns nothing"
+line = 131
+
+[[carried]]
+key = "game-rules.js#spin"
+reason = "top-level"
+detail = "a top-level VariableDeclaration is not a function"
+line = 135
+
+[[carried]]
+key = "game-rules.js#Arena"
+reason = "top-level"
+detail = "a top-level ClassDeclaration is not a function"
+line = 137
+
+[[carried]]
+key = "game-rules.js#assert@155"
+reason = "calls-carried"
+detail = "the assertion calls heading, which did not lift"
+line = 155

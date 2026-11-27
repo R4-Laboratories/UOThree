@@ -19,6 +19,8 @@ import { fileURLToPath } from 'node:url';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { kappa } from 'prism-code';
+import { openHasher } from './viewer/hasher.mjs';
+import { piecesOf, tableOf } from './viewer/pieces.mjs';
 import { Refusal, digestOf, fromCanonical, toCanonical } from './src/canon.mjs';
 import { emitParts, parseParts, theoremNames } from './src/lex.mjs';
 import { emitFloat, emitRules, frontier, generateJs, liftSource, needsFloat, parseRules, ruleTheoremNames } from './src/rules.mjs';
@@ -199,17 +201,22 @@ async function main([verb, target, ...rest]) {
     mkdirSync(into, { recursive: true });
     const objects = [[label, bytes]];
     for (const e of doc.entries) if (e.tag === 9 || e.tag === 10) { const asset = `blake3:${Buffer.from(e.text).toString('hex')}`; objects.push([asset, readFileSync(join(app, assetPath(asset)))]); }
+    // An object of more than one 1 MiB piece also gets its piece table, `<hex>.pieces`, so a page can check it as it
+    // arrives. The table needs no trust: the page holds its root to the object's label before it uses it.
+    const hasher = await openHasher();
     let written = 0;
     let total = 0;
+    let tables = 0;
     for (const [name, data] of objects) {
-      if (kappa(data) !== name) throw new Refusal('asset.label-mismatch', name, 'the bytes are not the bytes this label names');
+      if (hasher.kappa(data) !== name) throw new Refusal('asset.label-mismatch', name, 'the bytes are not the bytes this label names');
       total += data.length;
       const path = join(into, name.slice(7));
+      if (piecesOf(data.length) > 1 && !existsSync(`${path}.pieces`)) { writeFileSync(`${path}.pieces`, tableOf(data, hasher.piece)); tables += 1; }
       if (existsSync(path)) continue;
       writeFileSync(path, data);
       written += 1;
     }
-    console.log(`store ${into}: ${objects.length} objects, ${(total / 1048576).toFixed(1)} MB, ${written} new, in ${ms()}\nscene ${label}`);
+    console.log(`store ${into}: ${objects.length} objects, ${(total / 1048576).toFixed(1)} MB, ${written} new, ${tables} piece tables, hashed by ${hasher.engine}, in ${ms()}\nscene ${label}`);
     return 0;
   }
   if (verb === 'check' && target && against) {
